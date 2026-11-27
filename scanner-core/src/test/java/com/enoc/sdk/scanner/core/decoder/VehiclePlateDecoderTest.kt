@@ -35,6 +35,42 @@ class VehiclePlateDecoderTest {
     }
 
     @Test
+    fun detectsAbuDhabiFromAbDhabOcr() {
+        val ocrText = "1023 S- | New | Line | orypted-tbno gstatic.com | mages (68-294) | PODn | 12345 | Ab Dhab UAE | 1"
+        val result = decoder.extractPlateCandidate(ocrText)
+
+        assertEquals("12345", result?.plateNumber)
+        assertEquals("Abu Dhabi", result?.regionOrState)
+    }
+
+    @Test
+    fun detectsAbuDhabiFromFuzzyOcrFrames() {
+        val frames = listOf(
+            "10.29 S | New | Line | encrypted-tbn0.gstatic.com | images (588294) | Pgbn | 12345| | kba Dheabi U.A.E | 1",
+            "10.29 S w | New | Ine | encrypted-tbno.gstatic.com | images (588-294) | Pgbn | 12345| | AbaDheabi U.A.E | 1",
+            "10-29 6 | New | Line | • encrypted-tbn0.gstatic.com | images (588-294) | Pgbn | 12345 | Aba Dheabi U.A.E | 1",
+            "10-29 S | New | Line | 1HAhatilSecintA | images (588 -294) | • encrypted-tbn0.gstatic.com | Pgbn | 12345| | AbiDhabi U.A.E | 1",
+            "New | Line | encrypted-tbn0.gstatic.com | images | (580»294) | Pgbn | 12345| | JebaDheabi U.A.E | 1",
+            "J | 10:29 C | New | LIne | encrypted-tbn0.gstatic.com | images (588-294) | PgDn | 12345| | 1 | Aba Dhebi U.A.E"
+        )
+
+        for (frame in frames) {
+            val result = decoder.extractPlateCandidate(frame)
+            assertEquals("12345", result?.plateNumber)
+            assertEquals("Abu Dhabi", result?.regionOrState)
+        }
+    }
+
+    @Test
+    fun returnsUnknownWhenNoRegionDetected() {
+        val ocrText = "12345 A"
+        val result = decoder.extractPlateCandidate(ocrText)
+
+        assertEquals("12345", result?.plateNumber)
+        assertEquals("Unknown", result?.regionOrState)
+    }
+
+    @Test
     fun doesNotDetectAbuDhabiFromHEAD() {
         val result = decoder.extractPlateCandidate(
             """
@@ -44,7 +80,7 @@ class VehiclePlateDecoderTest {
             """.trimIndent()
         )
 
-        assertNull(result?.regionOrState)
+        assertEquals("Unknown", result?.regionOrState)
     }
 
     @Test

@@ -1,7 +1,7 @@
 package com.enoc.sdk.scanner.core.decoder.plate
 
 data class PlateDecoderConfig(
-    val defaultRegion: String? = "Dubai",
+    val defaultRegion: String? = null,
     val minimumPlateDigits: Int = 1,
     val maximumPlateDigits: Int = 6,
     val minimumAcceptedConfidence: Float = 0.30f,

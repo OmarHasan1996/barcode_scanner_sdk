@@ -72,17 +72,11 @@ internal class PlateParser(
             regionDetected = detectedRegion != null
         )
 
-        Logger.d("[PLATE_PARSER_DEBUG] Combinations size: ${combinations.size}")
-
         val bestCombination = combinations.maxByOrNull {
             it.score
-        } ?: run {
-            Logger.d("[PLATE_PARSER_DEBUG] bestCombination is null")
-            return null
-        }
+        } ?: return null
 
         val confidence = scoreToConfidence(bestCombination.score)
-        Logger.d("[PLATE_PARSER_DEBUG] bestCombination: code=${bestCombination.code?.value}, num=${bestCombination.number.value}, score=${bestCombination.score}, confidence=$confidence, minAccepted=${config.minimumAcceptedConfidence}")
 
         if (confidence < config.minimumAcceptedConfidence) {
             Logger.d(
@@ -98,7 +92,7 @@ internal class PlateParser(
         val result = PlateCandidate(
             plateNumber = bestCombination.number.value,
             plateCode = bestCombination.code?.value,
-            regionOrState = detectedRegion,
+            regionOrState = detectedRegion ?: "Unknown",
             plateType = PlateCandidate.DEFAULT_PLATE_TYPE,
             confidence = confidence
         )
