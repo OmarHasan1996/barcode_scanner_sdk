@@ -5,8 +5,8 @@ import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
-import com.enoc.sdk.scanner.core.decoder.PlateCandidate
 import com.enoc.sdk.scanner.core.decoder.VehiclePlateDecoder
+import com.enoc.sdk.scanner.core.decoder.plate.PlateCandidate
 import com.enoc.sdk.scanner.core.model.BarcodeFormat
 import com.enoc.sdk.scanner.core.model.BarcodeResult
 import com.enoc.sdk.scanner.core.utils.Logger
@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Dedicated 2D Vehicle License Plate Analyzer powered by ML Kit OCR.
+ * Requires 3 matching consecutive frame results before emitting a successful scan.
  */
 class VehiclePlateAnalyzer(
     private val continueScan: Boolean = false,
@@ -35,18 +36,28 @@ class VehiclePlateAnalyzer(
     private val frameCounter = AtomicLong(0)
 
     private var lastCandidatePlate: String? = null
+    private var lastCandidateCode: String? = null
+    private var lastCandidateRegion: String? = null
+    private var lastCandidateType: String? = null
     private var candidateMatchCount: Int = 0
 
     @Volatile
     private var hasScanned = false
+
+    private fun resetLastCandidate() {
+        lastCandidatePlate = null
+        lastCandidateCode = null
+        lastCandidateRegion = null
+        lastCandidateType = null
+        candidateMatchCount = 0
+    }
 
     fun reset() {
         Logger.d("[ANALYZER RESET] VehiclePlateAnalyzer reset")
         hasScanned = false
         isMlKitProcessing.set(false)
         frameCounter.set(0)
-        lastCandidatePlate = null
-        candidateMatchCount = 0
+        resetLastCandidate()
     }
 
     @OptIn(ExperimentalGetImage::class)
@@ -76,8 +87,8 @@ class VehiclePlateAnalyzer(
         val rotatedWidth = if (rotationDegrees == 90 || rotationDegrees == 270) mediaImage.height else mediaImage.width
         val rotatedHeight = if (rotationDegrees == 90 || rotationDegrees == 270) mediaImage.width else mediaImage.height
 
-        // Calculate Viewfinder ROI rectangle (85% width, 35% height, centered)
-        val roiWidth = (rotatedWidth * 0.85).toInt()
+        // Calculate Viewfinder ROI rectangle (90% width, 35% height, centered)
+        val roiWidth = (rotatedWidth * 0.90).toInt()
         val roiHeight = (rotatedHeight * 0.35).toInt()
         val roiLeft = (rotatedWidth - roiWidth) / 2
         val roiTop = (rotatedHeight - roiHeight) / 2
@@ -102,18 +113,18 @@ class VehiclePlateAnalyzer(
                 if (!hasScanned && rawText.isNotBlank()) {
                     val candidate = vehiclePlateDecoder.extractPlateCandidateFromVisionText(visionText, viewfinderRect)
                     if (candidate != null) {
-                        val verifiedPlate = verifyCandidate(candidate)
-                        if (verifiedPlate != null) {
-                            Logger.i("[STEP 7 - RESULT DISPATCH] Frame #$frameNum SUCCESS: Vehicle plate detected: \"$verifiedPlate\"")
+                        val verified = verifyCandidate(candidate)
+                        if (verified != null) {
+                            val payload = verified.encodedPayload
+                            Logger.i("[STEP 7 - RESULT DISPATCH] Frame #$frameNum SUCCESS: Vehicle plate confirmed across 3 consecutive scans: \"$payload\"")
                             if (!continueScan) {
                                 hasScanned = true
                             }
-                            onResult(BarcodeResult(text = verifiedPlate, format = BarcodeFormat.VEHICLE_PLATE))
+                            onResult(BarcodeResult(text = payload, format = BarcodeFormat.VEHICLE_PLATE))
                         }
                     } else {
-                        // Reset pending low confidence candidate if frame yields no plate
-                        lastCandidatePlate = null
-                        candidateMatchCount = 0
+                        // Reset pending candidate if frame yields no valid plate candidate
+                        resetLastCandidate()
                     }
                 }
             }
@@ -126,25 +137,43 @@ class VehiclePlateAnalyzer(
             }
     }
 
-    private fun verifyCandidate(candidate: PlateCandidate): String? {
-        if (candidate.isHighConfidence) {
-            lastCandidatePlate = null
-            candidateMatchCount = 0
-            return candidate.plateNumber
-        }
+    private fun verifyCandidate(candidate: PlateCandidate): PlateCandidate? {
+        val currentPlateNumber = candidate.plateNumber
+        val currentCode = candidate.plateCode
+        val currentRegion = candidate.regionOrState
 
-        if (candidate.plateNumber == lastCandidatePlate) {
+        // Match against pending candidate across frames
+        val isSamePlateNumber = currentPlateNumber == lastCandidatePlate
+        val isCodeCompatible = currentCode == lastCandidateCode
+            || lastCandidateCode == null
+            || currentCode == null
+        val isRegionCompatible = currentRegion == lastCandidateRegion
+            || lastCandidateRegion == null
+            || currentRegion == null
+
+        if (isSamePlateNumber && isCodeCompatible && isRegionCompatible) {
             candidateMatchCount++
-            if (candidateMatchCount >= 1) {
-                Logger.i("[STEP 6 - VERIFIED] Low confidence candidate \"${candidate.plateNumber}\" confirmed across consecutive frames")
-                lastCandidatePlate = null
-                candidateMatchCount = 0
-                return candidate.plateNumber
+
+            // Consolidate non-null code or region from earlier or current frames
+            val effectiveCandidate = candidate.copy(
+                plateCode = lastCandidateCode ?: currentCode,
+                regionOrState = lastCandidateRegion ?: currentRegion
+            )
+
+            Logger.d("[STEP 6 - PENDING] Candidate \"${effectiveCandidate.fullFormattedPlate}\" match ($candidateMatchCount/3) across consecutive frames")
+
+            if (candidateMatchCount >= 3) {
+                Logger.i("[STEP 6 - VERIFIED] Candidate \"${effectiveCandidate.fullFormattedPlate}\" confirmed across 3 consecutive frames")
+                resetLastCandidate()
+                return effectiveCandidate
             }
         } else {
-            lastCandidatePlate = candidate.plateNumber
-            candidateMatchCount = 0
-            Logger.d("[STEP 6 - PENDING] Low confidence candidate \"${candidate.plateNumber}\" pending consecutive frame confirmation")
+            lastCandidatePlate = currentPlateNumber
+            lastCandidateCode = currentCode
+            lastCandidateRegion = currentRegion
+            lastCandidateType = candidate.plateType
+            candidateMatchCount = 1
+            Logger.d("[STEP 6 - PENDING] New candidate \"${candidate.fullFormattedPlate}\" pending frame confirmation (1/3)")
         }
 
         return null
