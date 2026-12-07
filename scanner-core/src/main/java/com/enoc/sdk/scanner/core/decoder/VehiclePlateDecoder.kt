@@ -3,25 +3,28 @@ package com.enoc.sdk.scanner.core.decoder
 import android.graphics.Bitmap
 import android.graphics.Rect
 import com.enoc.sdk.scanner.core.core.RowRuns
-import com.enoc.sdk.scanner.core.decoder.plate.DefaultPlateTypeClassifier
 import com.enoc.sdk.scanner.core.decoder.plate.PlateCandidate
 import com.enoc.sdk.scanner.core.decoder.plate.PlateDecoderConfig
 import com.enoc.sdk.scanner.core.decoder.plate.PlateOcrElement
 import com.enoc.sdk.scanner.core.decoder.plate.PlateOcrExtractor
 import com.enoc.sdk.scanner.core.decoder.plate.PlateParser
 import com.enoc.sdk.scanner.core.decoder.plate.PlateTextNormalizer
-import com.enoc.sdk.scanner.core.decoder.plate.PlateTypeClassifier
+import com.enoc.sdk.scanner.core.decoder.plate.PlateTypeResolver
 import com.enoc.sdk.scanner.core.model.BarcodeResult
 import com.enoc.sdk.scanner.core.utils.Logger
 import com.google.mlkit.vision.text.Text
 
 class VehiclePlateDecoder(
     config: PlateDecoderConfig = PlateDecoderConfig(),
-    private val plateTypeClassifier: PlateTypeClassifier = DefaultPlateTypeClassifier()
+    private val plateTypeResolver: PlateTypeResolver = PlateTypeResolver()
 ) : Decoder {
 
     private val ocrExtractor = PlateOcrExtractor()
-    private val parser = PlateParser(config)
+    private val parser = ParserWrapper(config)
+
+    private class ParserWrapper(config: PlateDecoderConfig) {
+        val internalParser = PlateParser(config)
+    }
 
     override fun decode(rowRuns: RowRuns): BarcodeResult? {
         // Vehicle plates use OCR rather than 1D barcode row runs.
@@ -31,7 +34,7 @@ class VehiclePlateDecoder(
     fun extractPlateCandidateFromVisionText(
         visionText: Text,
         roiRect: Rect? = null,
-        plateImage: Bitmap? = null
+        plateBitmap: Bitmap? = null
     ): PlateCandidate? {
         if (visionText.text.isBlank()) {
             Logger.d("[PLATE_DECODER] Empty ML Kit OCR result")
@@ -43,20 +46,23 @@ class VehiclePlateDecoder(
             roiRect = roiRect
         )
 
-        val candidate = parser.parse(
+        val candidate = parser.internalParser.parse(
             elements = elements,
             sourceText = visionText.text
         ) ?: return null
 
-        val typeResult = plateTypeClassifier.classify(
+        val typeResult = plateTypeResolver.resolve(
+            rawText = visionText.text,
             region = candidate.regionOrState,
-            elements = elements,
-            plateImage = plateImage
+            plateBitmap = plateBitmap
         )
 
         return candidate.copy(
             plateType = typeResult.type,
-            typeConfidence = typeResult.confidence
+            detectedColor = typeResult.detectedColor,
+            typeConfidence = typeResult.confidence,
+            typeEvidence = typeResult.evidence,
+            plateImage = plateBitmap
         )
     }
 
@@ -94,20 +100,22 @@ class VehiclePlateDecoder(
             }
             .toList()
 
-        val candidate = parser.parse(
+        val candidate = parser.internalParser.parse(
             elements = elements,
             sourceText = rawText
         ) ?: return null
 
-        val typeResult = plateTypeClassifier.classify(
+        val typeResult = plateTypeResolver.resolve(
+            rawText = rawText,
             region = candidate.regionOrState,
-            elements = elements,
-            plateImage = null
+            plateBitmap = null
         )
 
         return candidate.copy(
             plateType = typeResult.type,
-            typeConfidence = typeResult.confidence
+            detectedColor = typeResult.detectedColor,
+            typeConfidence = typeResult.confidence,
+            typeEvidence = typeResult.evidence
         )
     }
 

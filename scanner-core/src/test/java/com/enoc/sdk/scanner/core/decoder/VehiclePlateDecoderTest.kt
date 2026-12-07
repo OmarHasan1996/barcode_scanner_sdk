@@ -1,6 +1,7 @@
 package com.enoc.sdk.scanner.core.decoder
 
 import com.enoc.sdk.scanner.core.decoder.plate.PlateDecoderConfig
+import com.enoc.sdk.scanner.core.decoder.plate.PlateType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -32,6 +33,22 @@ class VehiclePlateDecoderTest {
         assertEquals("E", result?.plateCode)
         assertEquals("3696", result?.plateNumber)
         assertEquals("Dubai", result?.regionOrState)
+    }
+
+    @Test
+    fun detectsExplicitPlateTypesFromOcrText() {
+        val classicResult = decoder.extractPlateCandidate("DUBAI CLASSIC 1234")
+        assertEquals(PlateType.CLASSIC, classicResult?.plateType)
+        assertEquals(0.98f, classicResult?.typeConfidence ?: 0f, 0.01f)
+
+        val exportResult = decoder.extractPlateCandidate("DUBAI EXPORT 5678")
+        assertEquals(PlateType.EXPORT, exportResult?.plateType)
+
+        val taxiResult = decoder.extractPlateCandidate("DUBAI TAXI 9988")
+        assertEquals(PlateType.TAXI, taxiResult?.plateType)
+
+        val policeResult = decoder.extractPlateCandidate("ABU DHABI POLICE 100")
+        assertEquals(PlateType.POLICE, policeResult?.plateType)
     }
 
     @Test
@@ -116,7 +133,7 @@ class VehiclePlateDecoderTest {
         )
 
         assertEquals(
-            "Dubai|E|3696|Private",
+            "Dubai|E|3696|UNKNOWN",
             result?.encodedPayload
         )
     }
