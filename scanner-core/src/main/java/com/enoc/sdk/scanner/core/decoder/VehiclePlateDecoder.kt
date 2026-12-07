@@ -1,19 +1,23 @@
 package com.enoc.sdk.scanner.core.decoder
 
+import android.graphics.Bitmap
 import android.graphics.Rect
 import com.enoc.sdk.scanner.core.core.RowRuns
+import com.enoc.sdk.scanner.core.decoder.plate.DefaultPlateTypeClassifier
 import com.enoc.sdk.scanner.core.decoder.plate.PlateCandidate
 import com.enoc.sdk.scanner.core.decoder.plate.PlateDecoderConfig
 import com.enoc.sdk.scanner.core.decoder.plate.PlateOcrElement
 import com.enoc.sdk.scanner.core.decoder.plate.PlateOcrExtractor
 import com.enoc.sdk.scanner.core.decoder.plate.PlateParser
 import com.enoc.sdk.scanner.core.decoder.plate.PlateTextNormalizer
+import com.enoc.sdk.scanner.core.decoder.plate.PlateTypeClassifier
 import com.enoc.sdk.scanner.core.model.BarcodeResult
 import com.enoc.sdk.scanner.core.utils.Logger
 import com.google.mlkit.vision.text.Text
 
 class VehiclePlateDecoder(
-    config: PlateDecoderConfig = PlateDecoderConfig()
+    config: PlateDecoderConfig = PlateDecoderConfig(),
+    private val plateTypeClassifier: PlateTypeClassifier = DefaultPlateTypeClassifier()
 ) : Decoder {
 
     private val ocrExtractor = PlateOcrExtractor()
@@ -26,7 +30,8 @@ class VehiclePlateDecoder(
 
     fun extractPlateCandidateFromVisionText(
         visionText: Text,
-        roiRect: Rect? = null
+        roiRect: Rect? = null,
+        plateImage: Bitmap? = null
     ): PlateCandidate? {
         if (visionText.text.isBlank()) {
             Logger.d("[PLATE_DECODER] Empty ML Kit OCR result")
@@ -38,9 +43,20 @@ class VehiclePlateDecoder(
             roiRect = roiRect
         )
 
-        return parser.parse(
+        val candidate = parser.parse(
             elements = elements,
             sourceText = visionText.text
+        ) ?: return null
+
+        val typeResult = plateTypeClassifier.classify(
+            region = candidate.regionOrState,
+            elements = elements,
+            plateImage = plateImage
+        )
+
+        return candidate.copy(
+            plateType = typeResult.type,
+            typeConfidence = typeResult.confidence
         )
     }
 
@@ -78,9 +94,20 @@ class VehiclePlateDecoder(
             }
             .toList()
 
-        return parser.parse(
+        val candidate = parser.parse(
             elements = elements,
             sourceText = rawText
+        ) ?: return null
+
+        val typeResult = plateTypeClassifier.classify(
+            region = candidate.regionOrState,
+            elements = elements,
+            plateImage = null
+        )
+
+        return candidate.copy(
+            plateType = typeResult.type,
+            typeConfidence = typeResult.confidence
         )
     }
 

@@ -93,8 +93,9 @@ internal class PlateParser(
             plateNumber = bestCombination.number.value,
             plateCode = bestCombination.code?.value,
             regionOrState = detectedRegion ?: "Unknown",
-            plateType = PlateCandidate.DEFAULT_PLATE_TYPE,
-            confidence = confidence
+            plateType = PlateType.UNKNOWN,
+            confidence = confidence,
+            typeConfidence = 0f
         )
 
         Logger.i(

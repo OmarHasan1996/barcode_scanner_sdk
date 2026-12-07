@@ -7,6 +7,7 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.enoc.sdk.scanner.core.decoder.VehiclePlateDecoder
 import com.enoc.sdk.scanner.core.decoder.plate.PlateCandidate
+import com.enoc.sdk.scanner.core.decoder.plate.PlateType
 import com.enoc.sdk.scanner.core.model.BarcodeFormat
 import com.enoc.sdk.scanner.core.model.BarcodeResult
 import com.enoc.sdk.scanner.core.utils.Logger
@@ -38,7 +39,7 @@ class VehiclePlateAnalyzer(
     private var lastCandidatePlate: String? = null
     private var lastCandidateCode: String? = null
     private var lastCandidateRegion: String? = null
-    private var lastCandidateType: String? = null
+    private var lastCandidateType: PlateType? = null
     private var candidateMatchCount: Int = 0
 
     @Volatile
