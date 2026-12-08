@@ -36,6 +36,15 @@ class VehiclePlateDecoderTest {
     }
 
     @Test
+    fun detectsSharjahFromFuzzyOcr() {
+        val ocrText = "5Sharjoh äöjLàdl | CLASSIC | 1 | 00000 | 00000 | cLAŠSIC | Sharjoh | 1"
+        val result = decoder.extractPlateCandidate(ocrText)
+
+        assertEquals("Sharjah", result?.regionOrState)
+        assertEquals(PlateType.CLASSIC, result?.plateType)
+    }
+
+    @Test
     fun detectsExplicitPlateTypesFromOcrText() {
         val classicResult = decoder.extractPlateCandidate("DUBAI CLASSIC 1234")
         assertEquals(PlateType.CLASSIC, classicResult?.plateType)

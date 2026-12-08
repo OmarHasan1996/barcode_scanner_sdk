@@ -197,10 +197,12 @@ class VehiclePlateAnalyzer(
         val isCodeCompatible = currentCode == lastCandidateCode
             || lastCandidateCode == null
             || currentCode == null
-        val isRegionCompatible = currentRegion == lastCandidateRegion
-            || lastCandidateRegion == null
-            || currentRegion == null
+        val isRegionCompatible = lastCandidateRegion.takeIf { it!="Unknown" }.isNullOrBlank().not() &&
+                (currentRegion.takeIf { it!="Unknown" }.isNullOrBlank() || currentRegion == lastCandidateRegion)
+//            || lastCandidateRegion == null
+//            || currentRegion == null
 
+        Logger.d("currentRegion=$currentRegion, lastCandidateRegion=$lastCandidateRegion, isRegionCompatible=$isRegionCompatible")
         if (isSamePlateNumber && isCodeCompatible && isRegionCompatible) {
             candidateMatchCount++
 
@@ -220,8 +222,8 @@ class VehiclePlateAnalyzer(
         } else {
             lastCandidatePlate = currentPlateNumber
             lastCandidateCode = currentCode
-            lastCandidateRegion = currentRegion
-            lastCandidateType = candidate.plateType
+            lastCandidateRegion = currentRegion.takeIf { it!= "Unknown" } ?: lastCandidateRegion
+            lastCandidateType = candidate.plateType.takeIf { it != PlateType.UNKNOWN } ?: lastCandidateType
             candidateMatchCount = 1
             Logger.d("[STEP 6 - PENDING] New candidate \"${candidate.fullFormattedPlate}\" pending frame confirmation (1/3)")
         }
