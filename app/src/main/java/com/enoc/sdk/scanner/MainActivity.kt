@@ -107,7 +107,8 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.fillMaxSize(),
                                     verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
+                                )
+                                {
                                     Text(
                                         text = lastScannedCode,
                                         fontSize = 18.sp,

@@ -81,7 +81,7 @@ class VehiclePlateViewModelTest {
         assertFalse(state.isLoading)
         assertTrue(state.lastScannedPlate.contains("DXB-5555"))
         assertEquals(1, state.history.size)
-        assertEquals("DXB-5555", state.history[0].plateNumber)
+        assertEquals("DXB-5555", state.history[0].fullFormattedPlate)
     }
 
     @Test
@@ -102,13 +102,21 @@ class VehiclePlateViewModelTest {
     // Fakes implementation to mock external boundaries (TEST-001)
     private class FakeVehiclePlateRepository : VehiclePlateRepository {
         private val _history = MutableStateFlow<List<VehiclePlateResult>>(emptyList())
-        
+
         override fun getScanHistory(): Flow<List<VehiclePlateResult>> = _history.asStateFlow()
 
         override suspend fun saveScanResult(result: VehiclePlateResult) {
             val list = _history.value.toMutableList()
             list.add(0, result)
             _history.value = list
+        }
+
+        override suspend fun clearScanHistory() {
+            _history.value = emptyList()
+        }
+
+        override suspend fun analyzePlateWithAi(imageBytes: ByteArray, apiKey: String): Result<VehiclePlateResult> {
+            return Result.success(VehiclePlateResult(plateNumber = "87550", plateCode = "D", regionOrState = "Dubai", plateType = "Private", isAiVerified = true))
         }
     }
 

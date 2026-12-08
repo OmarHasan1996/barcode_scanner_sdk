@@ -48,11 +48,11 @@ class VehiclePlateViewModel(
                         _uiState.update { it.copy(isLoading = true) }
                         logger.i("ENOC_SCANNER_SDK", "[STEP 8 - VIEWMODEL] Plate detected event received: ${event.text}")
                         
-                        val result = scanVehiclePlateUseCase.execute(event.text)
+                        val result = scanVehiclePlateUseCase.execute(event.text, event.bitmap)
                         
                         _uiState.update {
                             it.copy(
-                                lastScannedPlate = "Last plate successfully saved: ${result.plateNumber}",
+                                lastScannedPlate = "Last plate successfully saved: ${result.fullFormattedPlate}",
                                 showScanner = false,
                                 isLoading = false
                             )
@@ -69,6 +69,12 @@ class VehiclePlateViewModel(
             }
             is VehiclePlateUiEvent.ClearError -> {
                 _uiState.update { it.copy(errorMessage = null) }
+            }
+            is VehiclePlateUiEvent.ClearHistory -> {
+                viewModelScope.launch {
+                    repository.clearScanHistory()
+                    _uiState.update { it.copy(lastScannedPlate = "Scan history cleared") }
+                }
             }
         }
     }

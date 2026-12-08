@@ -6,4 +6,6 @@ import kotlinx.coroutines.flow.Flow
 interface VehiclePlateRepository {
     fun getScanHistory(): Flow<List<VehiclePlateResult>>
     suspend fun saveScanResult(result: VehiclePlateResult)
+    suspend fun clearScanHistory()
+    suspend fun analyzePlateWithAi(imageBytes: ByteArray, apiKey: String): Result<VehiclePlateResult>
 }
