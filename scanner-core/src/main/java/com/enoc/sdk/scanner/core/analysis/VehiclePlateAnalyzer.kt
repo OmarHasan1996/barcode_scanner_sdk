@@ -13,13 +13,10 @@ import com.enoc.sdk.scanner.core.model.BarcodeResult
 import com.enoc.sdk.scanner.core.utils.ImageUtils
 import com.enoc.sdk.scanner.core.utils.Logger
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.max
-import kotlin.math.min
 
 /**
  * Dedicated 2D Vehicle License Plate Analyzer powered by ML Kit OCR.
@@ -116,13 +113,12 @@ class VehiclePlateAnalyzer(
                 }
 
                 if (!hasScanned && rawText.isNotBlank()) {
-                    val plateCropRect = calculatePlateCropRect(visionText, viewfinderRect)
-                    val frameBitmap = ImageUtils.imageProxyToBitmap(imageProxy, plateCropRect)
-                    val candidate = vehiclePlateDecoder.extractPlateCandidateFromVisionText(visionText, viewfinderRect, frameBitmap)
+                    val fullFrameBitmap = ImageUtils.imageProxyToBitmap(imageProxy, cropRect = null)
+                    val candidate = vehiclePlateDecoder.extractPlateCandidateFromVisionText(visionText, viewfinderRect, fullFrameBitmap)
                     if (candidate != null) {
                         val verified = verifyCandidate(candidate)
                         if (verified != null) {
-                            val finalBitmap = frameBitmap ?: verified.plateImage
+                            val finalBitmap = fullFrameBitmap ?: verified.plateImage
                             val finalVerified = verified.copy(plateImage = finalBitmap)
                             val payload = finalVerified.encodedPayload
                             Logger.i("[STEP 7 - RESULT DISPATCH] Frame #$frameNum SUCCESS: Vehicle plate confirmed across 3 consecutive scans: \"$payload\"")
@@ -146,47 +142,6 @@ class VehiclePlateAnalyzer(
             }
     }
 
-    private fun calculatePlateCropRect(
-        visionText: Text,
-        viewfinderRect: Rect
-    ): Rect {
-        var minLeft = Int.MAX_VALUE
-        var minTop = Int.MAX_VALUE
-        var maxRight = Int.MIN_VALUE
-        var maxBottom = Int.MIN_VALUE
-        var foundAny = false
-
-        for (block in visionText.textBlocks) {
-            for (line in block.lines) {
-                val box = line.boundingBox ?: continue
-                if (viewfinderRect.contains(box.centerX(), box.centerY())) {
-                    minLeft = min(minLeft, box.left)
-                    minTop = min(minTop, box.top)
-                    maxRight = max(maxRight, box.right)
-                    maxBottom = max(maxBottom, box.bottom)
-                    foundAny = true
-                }
-            }
-        }
-
-        if (!foundAny) {
-            return viewfinderRect
-        }
-
-        // Add 15% padding around detected plate text bounding boxes inside viewfinder
-        val width = maxRight - minLeft
-        val height = maxBottom - minTop
-        val padX = (width * 0.15).toInt().coerceAtLeast(16)
-        val padY = (height * 0.20).toInt().coerceAtLeast(16)
-
-        val paddedLeft = (minLeft - padX).coerceAtLeast(viewfinderRect.left)
-        val paddedTop = (minTop - padY).coerceAtLeast(viewfinderRect.top)
-        val paddedRight = (maxRight + padX).coerceAtMost(viewfinderRect.right)
-        val paddedBottom = (maxBottom + padY).coerceAtMost(viewfinderRect.bottom)
-
-        return Rect(paddedLeft, paddedTop, paddedRight, paddedBottom)
-    }
-
     private fun verifyCandidate(candidate: PlateCandidate): PlateCandidate? {
         val currentPlateNumber = candidate.plateNumber
         val currentCode = candidate.plateCode
@@ -197,10 +152,8 @@ class VehiclePlateAnalyzer(
         val isCodeCompatible = currentCode == lastCandidateCode
             || lastCandidateCode == null
             || currentCode == null
-        val isRegionCompatible = lastCandidateRegion.takeIf { it!="Unknown" }.isNullOrBlank().not() &&
-                (currentRegion.takeIf { it!="Unknown" }.isNullOrBlank() || currentRegion == lastCandidateRegion)
-//            || lastCandidateRegion == null
-//            || currentRegion == null
+        val isRegionCompatible = lastCandidateRegion.takeIf { it != "Unknown" }.isNullOrBlank().not() &&
+                (currentRegion.takeIf { it != "Unknown" }.isNullOrBlank() || currentRegion == lastCandidateRegion)
 
         Logger.d("currentRegion=$currentRegion, lastCandidateRegion=$lastCandidateRegion, isRegionCompatible=$isRegionCompatible")
         if (isSamePlateNumber && isCodeCompatible && isRegionCompatible) {
@@ -222,7 +175,7 @@ class VehiclePlateAnalyzer(
         } else {
             lastCandidatePlate = currentPlateNumber
             lastCandidateCode = currentCode
-            lastCandidateRegion = currentRegion.takeIf { it!= "Unknown" } ?: lastCandidateRegion
+            lastCandidateRegion = currentRegion.takeIf { it != "Unknown" } ?: lastCandidateRegion
             lastCandidateType = candidate.plateType.takeIf { it != PlateType.UNKNOWN } ?: lastCandidateType
             candidateMatchCount = 1
             Logger.d("[STEP 6 - PENDING] New candidate \"${candidate.fullFormattedPlate}\" pending frame confirmation (1/3)")
