@@ -7,6 +7,9 @@ import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -28,7 +32,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,20 +46,26 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.enoc.sdk.scanner.core.Scanner
 import com.enoc.sdk.scanner.core.ScannerSdk
 import com.enoc.sdk.scanner.core.ScannerView
@@ -78,6 +87,7 @@ fun VehiclePlateScannerScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedRegionFilter by remember { mutableStateOf("All") }
+    var selectedImageItemForPopup by remember { mutableStateOf<VehiclePlateResult?>(null) }
 
     val regions = listOf(
         "All",
@@ -115,6 +125,82 @@ fun VehiclePlateScannerScreen(
             val scanner = ScannerSdk.getScanner()
             scanner.enableAllCodeType(false)
             scanner.setCodeTypeOn(Scanner.CodeType.PLATE)
+        }
+    }
+
+    // Full-Screen Zoomable Image Preview Popup Dialog
+    selectedImageItemForPopup?.let { popupItem ->
+        Dialog(
+            onDismissRequest = { selectedImageItemForPopup = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            var scale by remember { mutableFloatStateOf(1f) }
+            var offset by remember { mutableStateOf(Offset.Zero) }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+                popupItem.plateImage?.let { bitmap ->
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "Full Screen Zoomable Plate Image",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onDoubleTap = {
+                                        if (scale > 1f) {
+                                            scale = 1f
+                                            offset = Offset.Zero
+                                        } else {
+                                            scale = 2.5f
+                                        }
+                                    }
+                                )
+                            }
+                            .pointerInput(Unit) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    val newScale = (scale * zoom).coerceIn(1f, 5f)
+                                    val maxOffsetX = (bitmap.width * newScale - bitmap.width) / 2f
+                                    val maxOffsetY = (bitmap.height * newScale - bitmap.height) / 2f
+                                    val newOffsetX = if (newScale > 1f) (offset.x + pan.x).coerceIn(-maxOffsetX, maxOffsetX) else 0f
+                                    val newOffsetY = if (newScale > 1f) (offset.y + pan.y).coerceIn(-maxOffsetY, maxOffsetY) else 0f
+                                    scale = newScale
+                                    offset = Offset(newOffsetX, newOffsetY)
+                                }
+                            }
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale,
+                                translationX = offset.x,
+                                translationY = offset.y
+                            ),
+                        contentScale = ContentScale.Fit
+                    )
+                } ?: Text(
+                    text = "No image available.",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+
+                // Floating Top Right Close Button
+                IconButton(
+                    onClick = { selectedImageItemForPopup = null },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 36.dp, end = 16.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close Fullscreen Preview",
+                        tint = Color.White
+                    )
+                }
+            }
         }
     }
 
@@ -174,70 +260,44 @@ fun VehiclePlateScannerScreen(
                         Text(
                             text = "Status / Last Scan Result:",
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = state.lastScannedPlate,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(top = 2.dp)
+                            text = state.lastScannedPlate ?: "No vehicle plate scanned yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 4.dp)
                         )
                     }
                 }
 
-                // Error Message
-                state.errorMessage?.let { error ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Error: $error",
-                            color = MaterialTheme.colorScheme.error,
-                            fontSize = 13.sp
-                        )
-                        TextButton(onClick = { onEvent(VehiclePlateUiEvent.ClearError) }) {
-                            Text("Clear")
-                        }
-                    }
-                }
-
-                // Launch Scanner Button
                 Button(
                     onClick = { onEvent(VehiclePlateUiEvent.StartScanSession) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(10.dp)
                 ) {
-                    Icon(Icons.Default.DirectionsCar, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                    Text("Launch Vehicle Plate Scanner", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Scan Vehicle Plate")
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-                // History Header & Actions
+                // History Header with Clear Action
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Scan History (${filteredHistory.size})",
+                        text = "Plate History (${filteredHistory.size})",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
 
                     if (state.history.isNotEmpty()) {
-                        TextButton(
-                            onClick = { onEvent(VehiclePlateUiEvent.ClearHistory) }
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = "Clear History", modifier = Modifier.padding(end = 4.dp))
-                            Text("Clear All", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { onEvent(VehiclePlateUiEvent.ClearHistory) }) {
+                            Text("Clear All", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                         }
                     }
                 }
@@ -307,11 +367,19 @@ fun VehiclePlateScannerScreen(
                             UaePlateGraphicCard(
                                 item = item,
                                 formattedTime = sdf.format(Date(item.timestamp)),
+                                onImageClick = {
+                                    if (item.plateImage != null) {
+                                        selectedImageItemForPopup = item
+                                    }
+                                },
                                 onCopy = {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     val clip = ClipData.newPlainText("Vehicle Plate", item.fullFormattedPlate)
                                     clipboard.setPrimaryClip(clip)
                                     Toast.makeText(context, "Copied ${item.fullFormattedPlate} to clipboard", Toast.LENGTH_SHORT).show()
+                                },
+                                onDelete = {
+                                    onEvent(VehiclePlateUiEvent.DeleteHistoryItem(item.timestamp))
                                 }
                             )
                         }
@@ -329,7 +397,9 @@ fun VehiclePlateScannerScreen(
 private fun UaePlateGraphicCard(
     item: VehiclePlateResult,
     formattedTime: String,
-    onCopy: () -> Unit
+    onImageClick: () -> Unit,
+    onCopy: () -> Unit,
+    onDelete: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -344,6 +414,7 @@ private fun UaePlateGraphicCard(
                     .fillMaxWidth()
                     .background(Color(0xFFFAFAFA), RoundedCornerShape(8.dp))
                     .border(width = 2.dp, color = Color(0xFF212121), shape = RoundedCornerShape(8.dp))
+                    .clickable { onImageClick() }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -425,7 +496,8 @@ private fun UaePlateGraphicCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(70.dp)
-                        .clip(RoundedCornerShape(8.dp)),
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onImageClick() },
                     contentScale = ContentScale.Fit
                 )
             }
@@ -490,6 +562,18 @@ private fun UaePlateGraphicCard(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Copy Plate Number",
                             tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(2.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.padding(0.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Delete Plate Record",
+                            tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(2.dp)
                         )
                     }

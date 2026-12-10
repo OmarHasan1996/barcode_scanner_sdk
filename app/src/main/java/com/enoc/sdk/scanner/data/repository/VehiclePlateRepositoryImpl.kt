@@ -80,6 +80,36 @@ class VehiclePlateRepositoryImpl(
         logger.i("DATA_LAYER", "Saved scan result safely to hardware-backed secure storage.")
     }
 
+    override suspend fun deleteScanResult(timestamp: Long) {
+        val currentHistory = _historyFlow.value.filterNot { it.timestamp == timestamp }
+
+        val imagePath = sharedPreferences.getString("LAST_IMAGE_PATH_$timestamp", null)
+        if (!imagePath.isNullOrBlank()) {
+            try {
+                val imageFile = File(imagePath)
+                if (imageFile.exists()) {
+                    imageFile.delete()
+                }
+            } catch (e: Exception) {
+                logger.e("DATA_LAYER", "Error deleting image file for timestamp $timestamp", throwable = e)
+            }
+        }
+
+        sharedPreferences.edit().apply {
+            remove("LAST_PLATE_$timestamp")
+            remove("LAST_CODE_$timestamp")
+            remove("LAST_REGION_$timestamp")
+            remove("LAST_TYPE_$timestamp")
+            remove("LAST_AI_$timestamp")
+            remove("LAST_PLATE_TIME_$timestamp")
+            remove("LAST_IMAGE_PATH_$timestamp")
+            apply()
+        }
+
+        _historyFlow.value = currentHistory
+        logger.i("DATA_LAYER", "Deleted vehicle plate record for timestamp $timestamp.")
+    }
+
     override suspend fun clearScanHistory() {
         try {
             val directory = File(context.filesDir, "plate_images")

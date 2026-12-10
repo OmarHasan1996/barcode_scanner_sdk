@@ -9,4 +9,5 @@ sealed class VehiclePlateUiEvent {
     data class ScanError(val error: String) : VehiclePlateUiEvent()
     object ClearError : VehiclePlateUiEvent()
     object ClearHistory : VehiclePlateUiEvent()
+    data class DeleteHistoryItem(val timestamp: Long) : VehiclePlateUiEvent()
 }

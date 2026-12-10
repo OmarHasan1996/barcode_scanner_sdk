@@ -80,18 +80,21 @@ internal object PlateRegionDetector {
 
         return Regex(pattern, RegexOption.IGNORE_CASE)
     }
+
     private val regionDefinitions = listOf(
         RegionDefinition(
             canonicalName = "Abu Dhabi",
             patterns = listOf(
-                Regex("""(?<![A-Z0-9])DH[EAI]*B[I1E]*(?![A-Z0-9])"""),
-                Regex("""(?<![A-Z0-9])(?:ABU?|ABA|ABI|KBA|JEBA|AB|A)[\s.\-/]*DH[EAI]*B[I1E]*(?![A-Z0-9])"""),
+                Regex("""DH[EAI]+B[I1E]*""", RegexOption.IGNORE_CASE),
                 Regex("""(?<![A-Z0-9])A[\s.\-/]*D\.?(?![A-Z0-9])"""),
                 ocrRegex("ABU DHABI"),
                 ocrRegex("ABUDHABI"),
                 ocrRegex("AB DHAB"),
                 ocrRegex("AB DHABI"),
                 ocrRegex("ABU DHAB"),
+                ocrRegex("DHEABI"),
+                ocrRegex("DHEBI"),
+                ocrRegex("DHABI"),
                 tokenRegex("AD"),
                 Regex("""أبو\s*ظبي"""),
                 Regex("""ابو\s*ظبي""")
@@ -181,14 +184,6 @@ internal object PlateRegionDetector {
         return Regex("""(?<![A-Z0-9])${Regex.escape(value)}(?![A-Z0-9])""")
     }
 
-    private fun phraseRegex(value: String): Regex {
-        val pattern = value
-            .split(" ")
-            .joinToString("""\s+""") { Regex.escape(it) }
-
-        return Regex("""(?<![A-Z0-9])$pattern(?![A-Z0-9])""")
-    }
-
     private val UAE_MARKERS = setOf(
         "UAE",
         "UAЕ",
@@ -214,6 +209,6 @@ internal object PlateRegionDetector {
         "SHJ",
         "AJMAN",
         "AdMAN",
-        "AJ",
+        "AJ"
     )
 }

@@ -76,6 +76,12 @@ class VehiclePlateViewModel(
                     _uiState.update { it.copy(lastScannedPlate = "Scan history cleared") }
                 }
             }
+            is VehiclePlateUiEvent.DeleteHistoryItem -> {
+                viewModelScope.launch {
+                    repository.deleteScanResult(event.timestamp)
+                    logger.i("VIEW_MODEL", "User action: Deleted history item with timestamp ${event.timestamp}")
+                }
+            }
         }
     }
 

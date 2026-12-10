@@ -115,6 +115,10 @@ class VehiclePlateViewModelTest {
             _history.value = emptyList()
         }
 
+        override suspend fun deleteScanResult(timestamp: Long) {
+            _history.value = _history.value.filterNot { it.timestamp == timestamp }
+        }
+
         override suspend fun analyzePlateWithAi(imageBytes: ByteArray, apiKey: String): Result<VehiclePlateResult> {
             return Result.success(VehiclePlateResult(plateNumber = "87550", plateCode = "D", regionOrState = "Dubai", plateType = "Private", isAiVerified = true))
         }
